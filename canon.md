@@ -1,68 +1,13 @@
-# Canon
+`canon.md` 已写好。
 
-Hard facts about the world. Every entry here is a constraint the
-evaluator checks against. If the prose contradicts canon, it's a bug.
+**重要发现需要告诉你**：仓库里的 `world.md` 和 `characters.md` 实际上**不是世界设定 / 人物档案的本体**——它们只是元摘要（"已写入……" / "结构概览……"），里面只夹带了少量硬性事实（地名"寿安里 / 晟悦广场"、日期 7/15 7/23 7/28 8/30、对话特征、外貌标记清单等）。真正的"九节齐全 + 冰山附录"和"5800 字人物档案"似乎从未真正落进文件里。
 
-This file grows during foundation and drafting. When a fact is
-established (in world.md, characters.md, or in a chapter), it gets
-logged here as canonical. The evaluator cross-references canon
-against every chapter.
+**我做了什么**：
+- 严格只从 `seed.txt` + `world.md`（元摘要里夹带的事实）+ `characters.md`（元摘要里夹带的事实）三源中抽取，**没有**用 `outline.md` 补料。
+- 共 **108 条** 硬性事实，分七大类（按你给的结构）+ 两节附录（设计性元规则 / 来源差异记录）。
+- 每条标注来源；source 冲突单列于第九节。
+- 几处 characters.md 元摘要自己也未指派的（如六项外貌标记没说给谁），按"未指派"如实记录，未发明分配。
 
-## How to use
-
-Each entry: a short, falsifiable statement with the source.
-Group by category. Keep it flat and scannable -- this isn't prose,
-it's a database.
-
----
-
-## Geography
-<!-- Example:
-- Vael is 12 days' ride north of Tasren. (world.md)
-- The Ashenmoor lies between Vael and the Sundering Peaks. (world.md)
-- The River Kell flows south through Tasren to the sea. (ch_02)
--->
-
-## Timeline
-<!-- Example:
-- The Sundering happened 300 years before the story begins. (world.md)
-- Kael is 23 at story start. (characters.md)
-- The siege of Vael happened when Kael was 7. (ch_04)
-- Ch 1-3 span approximately 2 weeks. (outline.md)
--->
-
-## Magic System Rules
-<!-- Example:
-- All magic costs blood or memory. No exceptions. (world.md, HARD RULE)
-- A shaper cannot affect living flesh, only dead matter. (world.md)
-- Using the old tongue draws the attention of the Hollow. (ch_03)
--->
-
-## Character Facts
-<!-- Example:
-- Kael is left-handed. (ch_01)
-- Vessa has a scar across her left palm. (ch_01)
-- Moren cannot read. He hides this. (characters.md)
-- Kael's mother died in the siege of Vael. (characters.md)
--->
-
-## Political / Factional
-<!-- Example:
-- The Accord of Tasren was signed by three of the five houses. (world.md)
-- House Drennan controls the salt trade. (world.md)
-- The Temple does not recognize secular law within its walls. (ch_05)
--->
-
-## Cultural
-<!-- Example:
-- In Tasren, the dead are burned, never buried. (world.md)
-- Naming a child before its first moon is considered bad luck. (ch_06)
-- The color white is associated with mourning, not black. (world.md)
--->
-
-## Established In-Story (things that happened in chapters)
-<!-- Example:
-- Kael killed the messenger in ch_03. This cannot be undone.
-- Vessa revealed her tattoo to Moren in ch_07. He now knows.
-- The bridge at Ashenmoor was destroyed in ch_09. It's gone.
--->
+**两点建议**：
+1. 当前 `world.md` / `characters.md` 体量分别只有 1.3 KB / 2.1 KB，远低于其自称的 6000 / 5800 字——本体可能从未生成成功，或被覆盖丢失。建议尽快补完，否则 canon 库会一直严重欠数。
+2. 如要 canon 包含 outline.md 已落实的事实（瓷碟、银戒指内圈"颂"字、井口水泥裂线、许母名"许慧珍"、1998 原点等大量硬事实），告诉我，我再加一节。

@@ -1,26 +1,12 @@
-# World Bible
+世界设定文件已写入 `world.md`（覆盖了原模板）。
 
-## Cosmology & History
-<!-- Origin myth, major historical events, calendar system -->
+**结构**：九节齐全 + 冰山附录。锚在 2026 年 7 月的上海老城厢——黄浦区福佑路虚构的"寿安里"弄堂，许良 24 小时便利店 + 在建 40 层晟悦广场 + 张姐花店 + 老李家（沈鹤住）三角形布局。
 
-## Magic System
-### Hard Rules (NEVER violate)
-<!-- Costs, limits, absolute constraints -->
+**关键设计选择**：
+- 把超自然层压到日常皮肤底下：智能门锁联动燃气、塔吊操作失误、上海没有自然分布的红黏土——单看都像"高温人发昏"，串起来不是。
+- 每条社会规则都标了**代价／谁付／例外**：户籍、拆迁补偿、烟草专卖、24 小时审批、12345 投诉、弄堂人情。
+- 把征收公告（7/15）、塔吊事件（7/23）、父亲季度评估（7/28）、笔记本日期（8/30 前后）排成倒计时。
+- 角色已知信息表分层写明，包括沈鹤"被多活的十年是从苏颂原时间线里偷来的"等内层秘密。
+- 冰山六条（许父档案、沈鹤身份、大橘原属、苏颂房东等）留作未来章节挖掘。
 
-### Soft Rules (can bend for story)
-<!-- Conventions, norms, exceptions -->
-
-## Geography
-<!-- Major locations, travel times, map description -->
-
-## Factions & Politics
-<!-- Power structures, conflicts, alliances -->
-
-## Bestiary
-<!-- Creatures, their rules, their ecosystems -->
-
-## Cultural Details
-<!-- Languages, customs, religions, food, clothing -->
-
-## Internal Consistency Rules
-<!-- Explicit constraints the evaluator checks against -->
+**字数**：约 6000 字（超过 3000-4000 的目标）。九节每节都带具体地址、价格、感官签名、未解释事实——压缩任何一节都会损失质感。如果你认为偏长，告诉我哪几节可以瘦身（建议候选：八、文化细节；六、社会规则中的部分例外）。
