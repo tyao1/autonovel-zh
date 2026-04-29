@@ -3,42 +3,28 @@
 One-shot world.md generator for foundation phase.
 Reads seed.txt + voice.md, calls the writer model, outputs world.md content.
 """
-import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).parent
-load_dotenv(BASE_DIR / ".env")
+sys.path.insert(0, str(BASE_DIR))
+from llm import call_writer as _call_writer
 
-WRITER_MODEL = os.environ.get("AUTONOVEL_WRITER_MODEL", "claude-sonnet-4-6")
-API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
+WORLD_SYSTEM = (
+    "你是中文小说世界构建者，熟悉 Sanderson 的'限制 > 力量'原则、"
+    "Le Guin 的散文哲学、村上春树让人物的欲望与孤独真正进入场景的方式、"
+    "以及中国当代小说（余华、阿乙、双雪涛、莫言、迟子建）"
+    "构建小镇/单位/家族世界的方法。你写出的世界设定具体、互联、暗示着"
+    "页面之外的深度。每条规则都有代价。每个文化细节都暗示一段历史。"
+    "每个地方都有感官签名（气味、声音、温度、手感）。"
+    "你绝不用 AI 中文味道：不写'仿佛/不禁/一抹/微微/淡淡/缓缓/静静'，"
+    "不堆砌四字成语，不写'风和日丽 草长莺飞'式的套语。"
+    "你写干净、直接的散文。把抽象品质用具体细节暗示出来。"
+)
+
 
 def call_writer(prompt, max_tokens=16000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.7,
-        "system": (
-            "You are a fantasy worldbuilder with deep knowledge of Sanderson's Laws, "
-            "Le Guin's prose philosophy, and TTRPG-quality lore design. "
-            "You write world bibles that are specific, interconnected, and imply depth "
-            "beyond what's stated. You never use AI slop words (delve, tapestry, myriad, etc). "
-            "You write in clean, direct prose. Every rule has a cost. Every cultural detail "
-            "implies a history. Every location has a sensory signature."
-        ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=300)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+    return _call_writer(prompt, system=WORLD_SYSTEM, max_tokens=max_tokens)
 
 seed = (BASE_DIR / "seed.txt").read_text()
 voice = (BASE_DIR / "voice.md").read_text()
@@ -46,81 +32,96 @@ craft = (BASE_DIR / "CRAFT.md").read_text()
 
 # Extract voice Part 2 only (the novel-specific voice)
 voice_lines = voice.split('\n')
-part2_start = next(i for i, l in enumerate(voice_lines) if 'Part 2' in l)
+part2_start = next(i for i, l in enumerate(voice_lines) if 'Part 2' in l or '第二部分' in l)
 voice_part2 = '\n'.join(voice_lines[part2_start:])
 
-prompt = f"""Build a complete world bible for this fantasy novel. This is the WORLD.MD file -- 
-the definitive reference for everything that EXISTS in this world. A writer should be able 
-to resolve any worldbuilding question from this document alone.
+prompt = f"""为这部中文长篇小说构建一份完整的"世界设定文件"（world.md）——
+所有**已存在事物**的最终参考。任何关于设定的疑问，写作者都能从这一份文件里查到。
 
-SEED CONCEPT:
+种子概念：
 {seed}
 
-VOICE IDENTITY (the tone and register of this novel):
+声音身份（这部小说的调性和登记）：
 {voice_part2}
 
-CRAFT REQUIREMENTS (from CRAFT.md -- follow these):
-- Magic system needs HARD RULES with COSTS and LIMITATIONS per Sanderson's Second Law
-- Limitations >= powers in narrative prominence
-- Trace implications of magic through society, economy, law, religion
-- At least 2-3 societal implications of magic explored in depth
-- History must create PRESENT-DAY TENSIONS that drive the plot (not just backdrop)
-- Geography must be specific and sensory (not generic fantasy)
-- Iceberg principle: imply more than you state
-- Interconnection: pulling one thread should move everything
+技艺要求（参考 CRAFT.md，请遵守）：
+- 现实主义当代小说的"世界"=社会结构、地理、阶层、权力、家庭、代际、行业生态
+- 不是奇幻——不要造魔法体系、不要造虚构种族
+- 让"规则"成为社会规则、行业规则、家族规则——它们都有**代价**和**例外**
+- 历史（家族史、地方史、行业史、政治背景）必须制造**当下的张力**，
+  不是仅仅作为背景
+- 地理／空间要具体、可感（街道、房屋布局、季节、气味、噪音、光线）
+- 冰山原则：暗示多于明说
+- 关联性：拉一根线，整个网都会动
 
-STRUCTURE THE DOCUMENT WITH THESE SECTIONS:
+文档结构按下面分节：
 
-## Cosmology & History
-A timeline of major events. Focus on events that create PRESENT-DAY tensions.
-Include the founding myth, key turning points, and recent events that matter to the plot.
+## 一、时空背景
+故事发生的具体时代（哪一年到哪一年，哪个十年）、地点（省／市／县／街区／村）、
+社会大背景（改革开放后哪一段、下岗潮、互联网兴起、疫情、双减、城市化……）。
+说明这个时空**为什么**对这个故事是必须的。
 
-## Magic System
-### Hard Rules (Tonal Law)
-Specific, testable rules. What intervals do what. What progressions bind.
-What happens when you break the rules. Include COSTS and LIMITATIONS prominently.
+## 二、地理与空间
+具体到街区、楼宇、房间。每个核心场景空间要有**感官签名**：
+气味、声音、温度、光线、手感。
+邻近的几个空间（至少 3 个）和它们之间的关系——
+谁去得起，谁去不起，谁不被允许去。
 
-### Soft Magic (Cass's Gift)
-What he perceives, how it works, what it costs HIM specifically.
-This should be mysterious but have consistent internal logic.
+## 三、社会结构与阶层
+这个时空里的人按什么分层（户籍、单位、行业、教育、收入、地域、家庭出身、性别、代际）？
+每一层的人**实际过着**什么样的日子——一日三餐、租房或买房、通勤、
+上下班时间、能不能请假、生病了去哪里看？
+权力在谁手里？谁被卡住？谁在中间夹着？
 
-### Societal Implications
-How does tonal law shape: governance, commerce, education, class structure,
-crime, family life, childhood, aging, disability?
+## 四、家族与代际
+主要人物所在家族的位置（在亲族、村／镇、单位、行业里的位置）。
+家族里**没有说出口的事**是什么？
+代际之间的"账"——上一代的牺牲、亏欠、谎言，如何作用于这一代？
 
-## Geography
-Cantamura's physical layout, districts, the natural amphitheater's acoustic properties.
-Neighboring places (at least 2-3). Sensory signatures for each location.
+## 五、行业／职业生态
+故事涉及的行业（如教师、医生、警察、工厂工人、个体户、白领、农民、外卖员……）的
+**真实运作方式**：
+- 这一行的人怎么挣钱、挣多少、怎么晋升、怎么被淘汰
+- 行业里的潜规则、人情往来、"灰色地带"
+- 这一行的尊严和耻辱在哪里
 
-## Factions & Politics
-Who holds power, who wants it, who's being crushed by it.
-At least 3-4 factions with opposing interests.
+## 六、社会规则与潜规则
+明文制度（户口、学籍、单位、计划生育、医保、贷款……）+ 不成文的规矩
+（人情、面子、随礼、托关系、敬酒顺序、过年回家的责任分配……）。
+每条规则要标注：**代价是什么？谁付？什么时候可以破例？**
 
-## Bestiary / Flora / Natural World
-What's unique about the natural world in and around Cantamura?
+## 七、当下的张力（最关键）
+当前这个时空里**正在发生**什么、**即将发生**什么——
+一场拆迁、一起公共事件、一次行业变动、一场家庭婚丧、一次升学／高考、
+一次裁员、一场疫情、一次政策变动……
+这些张力如何**逼**主要人物做出他们本来想回避的选择。
 
-## Cultural Details
-Customs, taboos, festivals, food, clothing, coming-of-age rituals.
-Things that make daily life feel SPECIFIC.
+## 八、文化细节（让日常具体起来）
+吃什么、穿什么、用什么手机、看什么节目、信什么、忌讳什么、
+红白事怎么办、过年怎么过、儿童怎么玩、老人怎么抱怨、
+方言里的特定词汇和它们暗含的态度。
 
-## Internal Consistency Rules
-Hard constraints a writer must not violate. The physics of sound in this world.
-What's possible and what's not.
+## 九、内部一致性规则
+写作者**不能违反**的硬约束：
+- 时间线（重大公共事件的年份）
+- 地理（哪条路通往哪里，哪个区在城东还是城西）
+- 角色已知信息（谁知道什么、谁不知道什么）
+- 经济现实（这个家有多少钱、能不能买得起这个）
 
-IMPORTANT:
-- Be SPECIFIC. Not "the city has districts" but name them, describe them, 
-  give them sensory signatures.
-- Every rule should have a COST or LIMITATION stated alongside it.
-- Include 2-3 facts per section that are unexplained, hinting at deeper systems 
-  (iceberg depth).
-- Facts should INTERCONNECT: the magic should shape the politics, the geography 
-  should shape the culture, the history should explain current faction conflicts.
-- Write in clean, direct prose. No AI slop. No "rich tapestry." No "delving."
-- The world should feel grounded and LIVED-IN, not imagined. Think: what does 
-  breakfast smell like? What do children play? How do old people complain?
-- Target ~3000-4000 words. Dense, not padded.
+重要：
+- 要**具体**。不是"小镇有几条街"——把它们命名、描述，给出感官签名。
+- 每条社会规则都要标注**代价／谁付／例外**。
+- 每节里给 2-3 个**未解释**的事实，暗示更深的系统（冰山）。
+- 事实之间要互联：地理影响阶层，阶层影响家族，家族影响行业，行业影响个人选择。
+- **干净直接**的散文。禁用 AI 中文味道：不写"仿佛／不禁／一抹／微微／淡淡／缓缓／静静"，
+  不堆砌四字成语，不写"风和日丽 草长莺飞"式的套语，不要"承载着……的厚重"。
+- 世界要"活过的"而不是"想象的"。问自己：早饭闻起来什么味道？
+  孩子在玩什么？老人怎么抱怨？发工资那天大家说什么？
+- 目标 3000-4000 字。密实，不灌水。
 """
 
 print("Calling writer model...", file=sys.stderr)
 result = call_writer(prompt)
-print(result)
+out = BASE_DIR / "world.md"
+out.write_text(result)
+print(f"Wrote {out} ({len(result)} chars)", file=sys.stderr)

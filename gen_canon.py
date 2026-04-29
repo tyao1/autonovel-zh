@@ -2,50 +2,35 @@
 """
 Generate canon.md by extracting all hard facts from world.md + characters.md.
 """
-import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).parent
-load_dotenv(BASE_DIR / ".env")
+sys.path.insert(0, str(BASE_DIR))
+from llm import call_writer as _call_writer
 
-WRITER_MODEL = os.environ.get("AUTONOVEL_WRITER_MODEL", "claude-sonnet-4-6")
-API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
+CANON_SYSTEM = (
+    "你是中文小说的连续性编辑，正在从世界设定和人物设定文档里提取硬性事实。"
+    "你精确、详尽、绝不发明源材料里没有的事实。"
+    "每一条记录都必须能追溯到源文档里的某个具体陈述。"
+    "硬性事实包括：人名、年龄、生日、地名、外貌特征、规则系统的规则、"
+    "地理、亲属关系、已确立的过往事件、家族/单位/地方的成文与不成文规矩。"
+    "输出要结构化、易查询。"
+)
+
 
 def call_writer(prompt, max_tokens=16000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.2,  # Low temp for factual extraction
-        "system": (
-            "You are a continuity editor extracting hard facts from fantasy novel "
-            "planning documents. You are precise, exhaustive, and never invent facts "
-            "that aren't in the source material. Every entry must be traceable to a "
-            "specific statement in the source documents."
-        ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=300)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+    return _call_writer(prompt, system=CANON_SYSTEM, max_tokens=max_tokens)
 
 world = (BASE_DIR / "world.md").read_text()
 characters = (BASE_DIR / "characters.md").read_text()
 seed = (BASE_DIR / "seed.txt").read_text()
 
-prompt = f"""Extract EVERY hard fact from these planning documents into a structured canon database.
-A "hard fact" is anything a writer must not contradict: names, ages, dates, physical descriptions,
-rules of the magic system, geography, relationships, established events.
+prompt = f"""把下面这些规划文档里的**所有硬性事实**提取成一份结构化的"准则数据库"（canon.md）。
+"硬性事实" = 任何作者**不可违反**的东西：人名、年龄、日期、外貌、
+规则系统的规则、地理、亲属关系、已确立的过往事件、风俗与禁忌。
 
-SOURCE DOCUMENTS:
+源文档：
 
 === SEED.TXT ===
 {seed}
@@ -56,40 +41,44 @@ SOURCE DOCUMENTS:
 === CHARACTERS.MD ===
 {characters}
 
-FORMAT THE OUTPUT AS CANON.MD with these categories:
+输出格式（CANON.MD），按下列类别分组：
 
-## Geography
-- Specific facts about locations, distances, physical properties
+## 一、地理
+- 具体地名、距离、物理属性、相对位置
 
-## Timeline
-- Dated events, ages, durations
+## 二、时间线
+- 有日期／年代的事件、人物年龄、时长
 
-## Magic System Rules
-- Hard rules of Tonal Law (intervals, costs, limitations)
-- Cass's gift specifics
+## 三、社会规则与制度
+- 明文制度（户口／单位／学籍／医保／法律等）
+- 不成文的规矩（人情／面子／家族优先级／敬酒顺序等）
+- 行业规则与潜规则
 
-## Character Facts
-- Ages, physical descriptions, habits, relationships
-- One entry per fact (not paragraphs)
+## 四、人物事实
+- 年龄、外貌特征（具体的）、口头禅／身体习惯、关系网
+- 一条事实一行
 
-## Political / Factional
-- Who controls what, alliances, conflicts, contracts
+## 五、政治／权力／机构关系
+- 谁控制什么、联盟与冲突、合同／协议／债务
 
-## Cultural
-- Customs, taboos, laws, festivals, food, clothing
+## 六、文化细节
+- 风俗、禁忌、节日、饮食、服饰、方言用法
 
-## Established In-Story
-- Events that have already happened in the story's past
-- The Perin contract, the Expansion Wars, etc.
+## 七、故事内已确立的事件
+- 在故事时间起点之前**已经发生**的事
+  （家族重大事件、童年事件、过去的婚丧、一次失踪、一场公共事件……）
 
-RULES:
-- One fact per bullet point. Short. Specific. Checkable.
-- Include the source (world.md or characters.md) in parentheses after each fact.
-- Aim for 80-120 entries minimum. Be exhaustive.
-- If two documents give slightly different details, note the discrepancy.
-- DO NOT invent facts. Only record what's explicitly stated.
+规则：
+- 一条事实一个 bullet。短、具体、可核查。
+- 每条事实后用括号注明来源（world.md 或 characters.md）。
+- **至少 80-120 条**。穷尽。
+- 如果两份文档给出略有差异的细节，标注差异。
+- **不要发明事实**。只记录明确写出的内容。
+- 不要写"主人公似乎有一些复杂的情感"这种判断——准则只记**事实**。
 """
 
 print("Calling writer model...", file=sys.stderr)
 result = call_writer(prompt)
-print(result)
+out = BASE_DIR / "canon.md"
+out.write_text(result)
+print(f"Wrote {out} ({len(result)} chars)", file=sys.stderr)

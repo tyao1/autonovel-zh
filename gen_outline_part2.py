@@ -1,82 +1,73 @@
 #!/usr/bin/env python3
 """Generate remaining chapters + foreshadowing ledger."""
-import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).parent
-load_dotenv(BASE_DIR / ".env")
+sys.path.insert(0, str(BASE_DIR))
+from llm import call_writer as _call_writer
 
-WRITER_MODEL = os.environ.get("AUTONOVEL_WRITER_MODEL", "claude-sonnet-4-6")
-API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
+OUTLINE2_SYSTEM = (
+    "你是中文小说架构师，正在续写一份已经开始的提纲。严格保持和前面章节相同的格式。"
+    "每章必须包含：POV（叙述视角）、地点、Save the Cat 节拍位置、% 进度、"
+    "情绪弧光、try-fail 类型、关键节拍、要埋的线索（plants）、要回报的（payoffs）、"
+    "人物状态变化、人物在这一章相信的'谎言'、目标字数。"
+    "禁用 AI 中文味道。"
+)
+
 
 def call_writer(prompt, max_tokens=16000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.5,
-        "system": (
-            "You are a novel architect continuing an outline. Write in the same format "
-            "as the preceding chapters. Every chapter needs: POV, Location, Save the Cat beat, "
-            "% mark, Emotional arc, Try-fail cycle, Beats, Plants, Payoffs, Character movement, "
-            "The lie, Word count target."
-        ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=600)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+    return _call_writer(prompt, system=OUTLINE2_SYSTEM, max_tokens=max_tokens)
 
-part1 = open('/tmp/outline_output.md').read()
+part1 = (BASE_DIR / "outline.md").read_text()
 mystery = (BASE_DIR / "MYSTERY.md").read_text()
 
-prompt = f"""Here are the first 17 chapters of a 24-chapter outline for "The Second Son of the House of Bells."
-The outline was cut off mid-chapter-17. Continue from where it left off, then complete chapters 18-24,
-then write the Foreshadowing Ledger.
+prompt = f"""下面是这部中文长篇小说提纲的已完成部分（提纲被中途截断）。
+请从被截断的章节继续，补完该章，然后写完后续章节直到结尾，
+最后写一份**伏笔账本**（Foreshadowing Ledger）。
 
-THE OUTLINE SO FAR:
+已完成提纲：
 {part1}
 
-THE CENTRAL MYSTERY (for reference):
+核心秘密（参考）：
 {mystery}
 
-REMAINING STRUCTURE NEEDED:
+需要补全的结构：
 
-Ch 17 (complete it): Maret confrontation -- she reveals the truth about the void
-Ch 18: Dark Night of the Soul -- Cass processes what he's learned
-Ch 19: Break Into Three -- new information or perspective changes everything  
-Ch 20-21: Gathering forces, making a plan
-Ch 22: The climax at the Bell Tower -- Cass answers the question
-Ch 23: Aftermath and resolution
-Ch 24: Final Image (mirror of Opening Image)
+- 补完被截断的那一章
+- 黑夜（Dark Night of the Soul）：主人公消化所学到的真相
+- 破入第三幕（Break Into Three）：新信息／新视角让一切**重新组织**
+- 汇集力量与制定方案（一到两章）
+- 高潮章：主人公做出**那个**选择，用前文已经建立的元素完成
+- 余响章：结果浮现，代价显现，关系发生不可逆改变
+- 终章（Final Image）：镜照开篇意象，但显示出**变化**
 
-Then write:
+每章必须包含：视角、地点、节拍位置、% 进度、情绪弧光、try-fail 类型、
+关键场景节拍、埋下、回报、人物位移、本章 Lie 的状态、目标字数。
 
-## Foreshadowing Ledger
+然后写一张：
 
-| # | Thread | Planted (Ch) | Reinforced (Ch) | Payoff (Ch) | Type |
-|---|--------|-------------|-----------------|-------------|------|
+## 伏笔账本
 
-Include at LEAST 15 threads. Types: object, dialogue, action, symbolic, structural.
-Plant-to-payoff distance must be at least 3 chapters.
+| # | 线索 | 埋下（章） | 强化（章） | 回收（章） | 类型 |
+|---|------|----------|-----------|-----------|------|
 
-REMEMBER:
-- The climax uses the fourth option: Cass amplifies the question into audible range
-  so the city can hear and answer for themselves
-- This doesn't free Perin directly (Stability Trap -- not everything resolves cleanly)
-- Cass's lie must be fully shattered by the climax
-- Final Image should mirror Ch 1's Opening Image but show transformation
-- At least one quiet chapter in the back half
+至少 15 条。类型：物件 / 对白 / 动作 / 象征 / 结构。
+埋下到回收距离至少 3 章。
+
+记住：
+- 高潮必须用**前文已经建立的元素**完成（不能突然冒出新人物／新道具）
+- **稳定性陷阱**：不是所有东西都干净地解决；有的代价付了就付了
+- 主人公的 Lie 必须在高潮中被**彻底击碎**
+- 终章意象要镜照开篇，但要**显示出位移**——不是回到原点
+- 后半段至少要有一章"安静"的章节
+- 禁用 AI 中文味道：每个节拍写**具体的人物动作**和**具体的事件**，
+  不写"主人公幡然醒悟""命运的齿轮终于停下"这种套话
 """
 
 print("Calling writer model...", file=sys.stderr)
 result = call_writer(prompt)
-print(result)
+out = BASE_DIR / "outline.md"
+existing = out.read_text()
+out.write_text(existing.rstrip() + "\n\n" + result + "\n")
+print(f"Appended to {out} ({len(result)} chars)", file=sys.stderr)
