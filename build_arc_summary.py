@@ -6,6 +6,7 @@ Gives the reader panel enough to evaluate the ARC without 72k tokens.
 """
 import os
 import re
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -18,22 +19,13 @@ API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 CHAPTERS_DIR = BASE_DIR / "chapters"
 
 def call_writer(prompt, max_tokens=4000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.1,
-        "system": "You summarize novel chapters precisely. State what HAPPENS, what CHANGES, and what QUESTIONS are left open. No evaluation. No praise. Just events and shifts.",
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=120)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_writer as _llm_call_writer
+    return _llm_call_writer(
+        prompt,
+        system="你精确地总结小说章节。说清：发生了什么、改变了什么、留下了什么悬而未决的问题。不评价。不夸赞。只记事件和位移。",
+        max_tokens=max_tokens,
+    )
 
 def extract_key_passages(text):
     """Get opening, closing, and best dialogue from a chapter."""

@@ -16,28 +16,17 @@ API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 
 def call_writer(prompt, max_tokens=16000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "anthropic-beta": "context-1m-2025-08-07",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.8,
-        "system": (
-            "You are rewriting a fantasy novel chapter based on a specific revision brief. "
-            "You follow the brief exactly. You preserve the voice, world, and characters "
-            "from the existing draft while making the structural changes specified. "
-            "You write the FULL chapter. Do not truncate or summarize."
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_writer as _llm_call_writer
+    return _llm_call_writer(
+        prompt,
+        system=(
+            "你正在按一份具体的修订简报重写中文小说的一章。"
+            "严格按照简报。在做结构性修改的同时，**保留**原稿的声音、世界、人物。"
+            "写完整的一章，不要截断、不要总结。"
         ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=600)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+        max_tokens=max_tokens,
+    )
 
 def main():
     ch_num = int(sys.argv[1])

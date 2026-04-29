@@ -24,27 +24,18 @@ EDIT_LOG_DIR = BASE_DIR / "edit_logs"
 EDIT_LOG_DIR.mkdir(exist_ok=True)
 
 def call_judge(prompt, max_tokens=8000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": JUDGE_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.3,
-        "system": (
-            "You are a ruthless literary editor. You cut fat from prose. "
-            "You have no sentiment about good-enough sentences -- if a sentence "
-            "isn't earning its place, it goes. You quote exactly from the text. "
-            "You never invent or paraphrase. Always respond with valid JSON."
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_judge as _llm_call_judge
+    return _llm_call_judge(
+        prompt,
+        system=(
+            "你是一个无情的文学编辑。你从散文里砍肥肉。"
+            "对一句『还过得去』的句子毫无感情——只要它没在挣它的位置，就砍。"
+            "你**精确引用**原文，绝不发明也不改写。"
+            "始终输出合法 JSON。"
         ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=300)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+        max_tokens=max_tokens,
+    )
 
 def parse_json(text):
     text = text.strip()

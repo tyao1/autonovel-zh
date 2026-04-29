@@ -25,27 +25,18 @@ API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 CHAPTERS_DIR = BASE_DIR / "chapters"
 
 def call_judge(prompt, max_tokens=4000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": JUDGE_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.2,
-        "system": (
-            "You are a literary editor comparing two chapters of the same novel. "
-            "You pick the better one. You are not allowed to call it a tie. "
-            "You quote specific passages to justify your choice. "
-            "Respond with valid JSON only."
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_judge as _llm_call_judge
+    return _llm_call_judge(
+        prompt,
+        system=(
+            "你是一个文学编辑，正在比较同一部小说的两个版本章节。"
+            "你必须**选出更好的那一个**。不允许说『打平』。"
+            "用具体的引文佐证你的选择。"
+            "只输出合法 JSON。"
         ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=300)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+        max_tokens=max_tokens,
+    )
 
 def parse_json(text):
     text = text.strip()

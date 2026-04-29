@@ -20,26 +20,17 @@ API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 CHAPTERS_DIR = BASE_DIR / "chapters"
 
 def call_model(prompt, max_tokens=1500):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": JUDGE_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.1,
-        "system": (
-            "You produce structured outline entries for novel chapters. "
-            "Be precise about what HAPPENS, what CHANGES, and what threads are planted/harvested. "
-            "Output valid JSON only."
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_judge as _llm_call_judge
+    text = _llm_call_judge(
+        prompt,
+        system=(
+            "你为小说章节生成结构化的提纲条目。"
+            "精确说明：发生了什么、改变了什么、埋下/回收了哪些线。"
+            "只输出合法 JSON。"
         ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=120)
-    resp.raise_for_status()
-    text = resp.json()["content"][0]["text"]
+        max_tokens=max_tokens,
+    )
     # Extract JSON from response
     text = text.strip()
     if text.startswith("```"):

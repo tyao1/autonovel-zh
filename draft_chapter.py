@@ -18,31 +18,21 @@ API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 CHAPTERS_DIR = BASE_DIR / "chapters"
 
 def call_writer(prompt, max_tokens=16000):
-    import httpx
-    headers = {
-        "x-api-key": API_KEY,
-        "anthropic-version": "2023-06-01",
-        "anthropic-beta": "context-1m-2025-08-07",
-        "content-type": "application/json",
-    }
-    payload = {
-        "model": WRITER_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": 0.8,
-        "system": (
-            "You are a literary fiction writer drafting a fantasy novel chapter. "
-            "You write in third-person limited past tense, locked to one POV character. "
-            "You follow the voice definition exactly. You hit every beat in the outline. "
-            "You never use words from the banned list. You show, never tell emotions. "
-            "Your prose is specific, sensory, grounded. Metaphors come from the character's "
-            "experience. You vary sentence length. You trust the reader. "
-            "You write the FULL chapter -- do not truncate, summarize, or skip ahead."
+    sys.path.insert(0, str(BASE_DIR))
+    from llm import call_writer as _llm_call_writer
+    return _llm_call_writer(
+        prompt,
+        system=(
+            "你是中文当代长篇小说的作家，正在写这一章。"
+            "第三人称限制视角，过去时，锁定一个 POV 人物。"
+            "严格遵守 voice.md 的声音定义。打到提纲里每一个节拍。"
+            "不写禁用词。不要直接说情绪——通过具体动作和感官细节展现。"
+            "你的散文具体、感官化、有质感。比喻来自人物的经验。"
+            "句子长短交错。信任读者。"
+            "写**完整**的一章——不要截断、不要总结、不要跳过。"
         ),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    resp = httpx.post(f"{API_BASE}/v1/messages", headers=headers, json=payload, timeout=600)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+        max_tokens=max_tokens,
+    )
 
 def load_file(path):
     try:
