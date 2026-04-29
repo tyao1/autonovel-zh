@@ -149,6 +149,12 @@ def main():
     
     # Compute novel-wide averages
     all_vals = list(results.values())
+    if not all_vals:
+        out_path = BASE_DIR / "edit_logs" / "voice_fingerprint.json"
+        out_path.parent.mkdir(exist_ok=True)
+        out_path.write_text(json.dumps({"chapters": {}, "outliers": {}}, indent=2))
+        print(f"No chapters found — wrote empty fingerprint to {out_path}")
+        return
     avg = {}
     for key in all_vals[0]:
         vals = [r[key] for r in all_vals]
