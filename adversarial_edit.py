@@ -6,7 +6,6 @@ What gets cut reveals what's weakest. The cut list IS the revision plan.
 Usage: python adversarial_edit.py 1        # single chapter
        python adversarial_edit.py all      # all chapters
 """
-import os
 import sys
 import json
 import re
@@ -16,12 +15,21 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
-JUDGE_MODEL = os.environ.get("AUTONOVEL_JUDGE_MODEL", "claude-opus-4-6")
-API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 CHAPTERS_DIR = BASE_DIR / "chapters"
 EDIT_LOG_DIR = BASE_DIR / "edit_logs"
 EDIT_LOG_DIR.mkdir(exist_ok=True)
+
+
+def _is_cjk_dominant(text):
+    cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+    return cjk > 50 and cjk > len(text) * 0.2
+
+
+def _word_or_char_count(text):
+    if _is_cjk_dominant(text):
+        return sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+    return len(text.split())
+
 
 def call_judge(prompt, max_tokens=8000):
     sys.path.insert(0, str(BASE_DIR))
@@ -37,6 +45,7 @@ def call_judge(prompt, max_tokens=8000):
         max_tokens=max_tokens,
     )
 
+
 def parse_json(text):
     text = text.strip()
     if text.startswith("```"):
@@ -47,11 +56,9 @@ def parse_json(text):
         start = text.find('[')
     if start == -1:
         raise ValueError("No JSON found")
-    # Try direct parse first
     try:
         return json.loads(text[start:], strict=False)
     except json.JSONDecodeError:
-        # Find matching brace
         depth = 0
         in_string = False
         escape = False
@@ -78,104 +85,111 @@ def parse_json(text):
                     return json.loads(text[start:i+1], strict=False)
         return json.loads(text[start:], strict=False)
 
-EDIT_PROMPT = """You are editing a fantasy novel chapter. Your job: identify exactly
-what to cut or rewrite to make this chapter tighter, sharper, more alive.
 
-THE CHAPTER ({word_count} words):
+EDIT_PROMPT = """你正在编辑一部中文当代写实小说的某一章。
+你的任务：找出究竟该砍掉或重写哪些段落，让这一章更紧、更利、更有生气。
+
+本章正文（共 {word_count} 字）：
 {chapter_text}
 
-YOUR TASK:
-1. Find 10-20 specific passages that should be CUT or REWRITTEN.
-   For each, quote the EXACT text (minimum 10 words of the quote so
-   it's unambiguous), explain why it's weak, and classify it.
+你要做的事：
+1. 找出 10-20 处具体的可砍 / 可重写段落。
+   每一处都要：精确引用原文（**至少 12 个汉字**，引用必须从章节里
+   一字不差地复制下来，不准发明、不准改写、不准翻译），说明它为什么
+   弱，并归类。
 
-2. Classify each cut as one of:
-   - FAT: adds nothing, could be removed with no loss
-   - REDUNDANT: restates what a previous sentence/scene already showed
-   - OVER-EXPLAIN: narrator explaining what the scene already demonstrated
-   - GENERIC: could appear in any novel, not specific to this world/character
-   - TELL: names an emotion or state instead of showing it
-   - STRUCTURAL: paragraph/section that disrupts pacing or rhythm
+2. 把每处归为以下之一：
+   - FAT（赘肉）：什么都没加，删掉毫无损失
+   - REDUNDANT（重复）：复述了前面已经演过 / 写过的内容
+   - OVER-EXPLAIN（过度解释）：场景已经演出来了，叙述者还在替读者解释
+   - GENERIC（套话）：放在任何小说里都成立，没有这本书 / 这个人物的特征
+   - TELL（告知）：直接命名情绪或状态，没有用动作和感官展现
+   - STRUCTURAL（结构问题）：段落 / 段落组打乱了节奏或气息
 
-3. For REWRITE candidates (not cuts), provide a specific revision.
+3. 对**重写**类的处理（不是简单砍掉），给出具体的中文替换文本。
 
-4. Estimate how many words could be cut total without losing anything
-   the chapter needs.
+4. 估计这一章总共有多少字可以砍掉而不损失任何这一章真正需要的东西。
 
-Respond with JSON:
+只输出 JSON：
 {{
   "cuts": [
     {{
-      "quote": "exact text from the chapter (10+ words)",
+      "quote": "从本章里精确复制的一段中文原文（至少 12 个汉字）",
       "type": "FAT|REDUNDANT|OVER-EXPLAIN|GENERIC|TELL|STRUCTURAL",
-      "reason": "why this should go",
-      "action": "CUT or REWRITE",
-      "rewrite": "replacement text if action is REWRITE, null if CUT"
+      "reason": "为什么这段该走（中文）",
+      "action": "CUT 或 REWRITE",
+      "rewrite": "如果 action 是 REWRITE，给出中文替换文本；如果是 CUT，写 null"
     }}
   ],
   "total_cuttable_words": N,
-  "tightest_passage": "quote the best 2-3 sentences in the chapter -- the ones you'd never touch",
-  "loosest_passage": "quote the worst 2-3 sentences -- the ones that most need work",
+  "tightest_passage": "本章里最紧、最不可动的 2-3 句中文原文",
+  "loosest_passage": "本章里最该改的 2-3 句中文原文",
   "overall_fat_percentage": N,
-  "one_sentence_verdict": "what this chapter does well and what drags it down, in one sentence"
+  "one_sentence_verdict": "用一句中文说出这一章的长处和拖累它的东西"
 }}
 """
+
 
 def edit_chapter(ch_num):
     ch_path = CHAPTERS_DIR / f"ch_{ch_num:02d}.md"
     text = ch_path.read_text()
-    word_count = len(text.split())
-    
+    word_count = _word_or_char_count(text)
+
     prompt = EDIT_PROMPT.format(chapter_text=text, word_count=word_count)
     raw = call_judge(prompt)
     result = parse_json(raw)
-    
-    # Save log
+
     log_path = EDIT_LOG_DIR / f"ch{ch_num:02d}_cuts.json"
     with open(log_path, "w") as f:
-        json.dump(result, f, indent=2)
-    
+        json.dump(result, f, indent=2, ensure_ascii=False)
+
     return result, word_count
+
 
 def main():
     if len(sys.argv) < 2:
         print("Usage: python adversarial_edit.py <chapter_num|all>")
         sys.exit(1)
-    
+
     if sys.argv[1] == "all":
-        chapters = list(range(1, 25))
+        chapter_files = sorted(CHAPTERS_DIR.glob("ch_*.md"))
+        chapters = []
+        for p in chapter_files:
+            m = re.match(r"ch_(\d+)\.md", p.name)
+            if m:
+                chapters.append(int(m.group(1)))
     else:
         chapters = [int(sys.argv[1])]
-    
+
     for ch in chapters:
         print(f"\n{'='*50}")
-        print(f"EDITING CH {ch}")
+        print(f"编辑第 {ch} 章")
         print(f"{'='*50}")
-        
+
         try:
             result, wc = edit_chapter(ch)
         except Exception as e:
-            print(f"  ERROR: {e}")
+            print(f"  错误: {e}")
             continue
-        
+
         cuts = result.get("cuts", [])
         cuttable = result.get("total_cuttable_words", 0)
         fat_pct = result.get("overall_fat_percentage", 0)
         verdict = result.get("one_sentence_verdict", "")
-        
-        # Count by type
+
         type_counts = {}
         for c in cuts:
             t = c.get("type", "?")
             type_counts[t] = type_counts.get(t, 0) + 1
-        
-        print(f"  Words: {wc}")
-        print(f"  Cuts found: {len(cuts)}")
-        print(f"  Cuttable words: ~{cuttable} ({fat_pct}% fat)")
-        print(f"  By type: {type_counts}")
-        print(f"  Verdict: {verdict}")
-        print(f"  Tightest: {result.get('tightest_passage', '')[:100]}...")
-        print(f"  Loosest:  {result.get('loosest_passage', '')[:100]}...")
+
+        print(f"  字数: {wc}")
+        print(f"  可砍处: {len(cuts)}")
+        print(f"  可砍字数: ~{cuttable} ({fat_pct}% 赘肉)")
+        print(f"  按类别: {type_counts}")
+        print(f"  评语: {verdict}")
+        print(f"  最紧: {result.get('tightest_passage', '')[:100]}...")
+        print(f"  最松: {result.get('loosest_passage', '')[:100]}...")
+
 
 if __name__ == "__main__":
     main()

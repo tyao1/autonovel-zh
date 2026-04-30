@@ -3,7 +3,6 @@
 Revision chapter generator. Rewrites a chapter from a specific revision brief.
 Usage: python gen_revision.py <chapter_num> <brief_file>
 """
-import os
 import sys
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,9 +10,6 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
-WRITER_MODEL = os.environ.get("AUTONOVEL_WRITER_MODEL", "claude-sonnet-4-6")
-API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-API_BASE = os.environ.get("AUTONOVEL_API_BASE_URL", "https://api.anthropic.com")
 
 def call_writer(prompt, max_tokens=16000):
     sys.path.insert(0, str(BASE_DIR))
@@ -28,69 +24,75 @@ def call_writer(prompt, max_tokens=16000):
         max_tokens=max_tokens,
     )
 
+
 def main():
     ch_num = int(sys.argv[1])
     brief_file = sys.argv[2]
-    
+
     voice = (BASE_DIR / "voice.md").read_text()
     characters = (BASE_DIR / "characters.md").read_text()
     world = (BASE_DIR / "world.md").read_text()
     brief = Path(brief_file).read_text()
-    
+
     # Load adjacent chapters for continuity
     prev_path = BASE_DIR / "chapters" / f"ch_{ch_num - 1:02d}.md"
     next_path = BASE_DIR / "chapters" / f"ch_{ch_num + 1:02d}.md"
-    prev_tail = prev_path.read_text()[-2000:] if prev_path.exists() else "(first chapter)"
-    next_head = next_path.read_text()[:1500] if next_path.exists() else "(last chapter)"
-    
+    prev_tail = prev_path.read_text()[-2000:] if prev_path.exists() else "（这是第一章）"
+    next_head = next_path.read_text()[:1500] if next_path.exists() else "（这是最后一章）"
+
     # Load old version if exists
     old_path = BASE_DIR / "chapters" / f"ch_{ch_num:02d}.md"
-    old_text = old_path.read_text() if old_path.exists() else "(no existing draft)"
-    
-    prompt = f"""Rewrite Chapter {ch_num} of "The Second Son of the House of Bells."
+    old_text = old_path.read_text() if old_path.exists() else "（暂无草稿）"
 
-REVISION BRIEF (follow this exactly):
+    prompt = f"""重写本书的第 {ch_num} 章。
+
+修订简报（必须严格按此执行）：
 {brief}
 
-VOICE DEFINITION:
+声音定义：
 {voice}
 
-CHARACTER REGISTRY:
+人物档案：
 {characters}
 
-WORLD BIBLE:
+世界设定：
 {world}
 
-PREVIOUS CHAPTER ENDING (maintain continuity):
+上一章结尾（保持连续性）：
 {prev_tail}
 
-NEXT CHAPTER OPENING (end so this flows into it):
+下一章开头（本章结尾要能流入下一章）：
 {next_head}
 
-THE EXISTING DRAFT (use as raw material -- keep what works, cut what doesn't):
+现有草稿（作为原料——保留可用的，砍掉不行的）：
 {old_text}
 
-ANTI-PATTERN RULES:
-- NO triadic sensory lists (X. Y. Z.)
-- NO "He did not [verb]" more than once
-- NO "He thought about [X]" constructions
-- NO "the way [X] did [Y]" more than twice
-- NO "not X, but Y" formula in narration
-- NO over-explaining after showing
-- MAX 2 section breaks
-- At least one moment that genuinely surprises
-- 70%+ in-scene (dialogue and action, not summary)
-- Dialogue should sound like speech, not prose
+反 AI 套路规则：
+- 不用三件套感官罗列（X。Y。Z。）
+- 一章里"他/她没有 X"不超过一次
+- 不用"他/她想到 X"
+- 一章里"像 X 做 Y 那样"不超过两次
+- 叙述里不用"不是 X，是 Y"的修辞公式
+- 不写中文 AI 套路：不要"心中涌起一阵"、"莫名地"、
+  "五味杂陈"、"嘴角勾起一抹"、"眼神复杂"、"空气凝固"、
+  "心跳漏了一拍"、"深深吸了一口气"
+- 演了之后不再告知
+- 分隔符（---）一章最多 2 处
+- 至少包含一个真正让人意外的瞬间
+- 70%+ 在场（对白和动作，不是概述）
+- 对白像说话不像书面语
 
-Write the FULL revised chapter now."""
+现在写出**完整**的修订版本。"""
 
     print(f"Rewriting Chapter {ch_num}...", file=sys.stderr)
     result = call_writer(prompt)
-    
+
     out_path = BASE_DIR / "chapters" / f"ch_{ch_num:02d}.md"
     out_path.write_text(result)
     print(f"Saved to {out_path}", file=sys.stderr)
-    print(f"Word count: {len(result.split())}", file=sys.stderr)
+    char_count = sum(1 for c in result if '\u4e00' <= c <= '\u9fff')
+    print(f"Char count: {char_count} CJK chars", file=sys.stderr)
+
 
 if __name__ == "__main__":
     main()

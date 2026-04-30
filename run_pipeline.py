@@ -65,7 +65,6 @@ def default_state() -> dict:
         "current_focus": "planning",
         "iteration": 0,
         "foundation_score": 0.0,
-        "lore_score": 0.0,
         "chapters_drafted": 0,
         "chapters_total": 0,
         "novel_score": 0.0,
@@ -196,17 +195,24 @@ def parse_score(stdout: str, key: str = "overall_score") -> float:
     return -1.0
 
 
-def parse_lore_score(stdout: str) -> float:
-    """Parse lore_score from foundation evaluation output."""
-    return parse_score(stdout, "lore_score")
+def _is_cjk_dominant(text: str) -> bool:
+    cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+    return cjk > len(text) / 4
+
+
+def _word_or_char_count(text: str) -> int:
+    """For CJK text, count non-whitespace chars; for English, split on whitespace."""
+    if _is_cjk_dominant(text):
+        return sum(1 for c in text if '\u4e00' <= c <= '\u9fff') + len(re.findall(r'[A-Za-z]+', text))
+    return len(text.split())
 
 
 def count_words_in_chapters() -> int:
-    """Sum word count across all chapter files."""
+    """Sum word/char count across all chapter files."""
     total = 0
     if CHAPTERS_DIR.exists():
         for f in CHAPTERS_DIR.glob("ch_*.md"):
-            total += len(f.read_text().split())
+            total += _word_or_char_count(f.read_text())
     return total
 
 
@@ -221,13 +227,15 @@ def get_total_chapters(state: dict) -> int:
     """Determine total chapter count from state or outline."""
     if state.get("chapters_total", 0) > 0:
         return state["chapters_total"]
-    # Try to infer from outline.md
+    # Try to infer from outline.md (matches ### Ch N OR ### 第 N 章)
     outline = BASE_DIR / "outline.md"
     if outline.exists():
         text = outline.read_text()
-        matches = re.findall(r'###\s*Ch(?:apter)?\s*(\d+)', text)
-        if matches:
-            return max(int(m) for m in matches)
+        en_matches = re.findall(r'###\s*Ch(?:apter)?\s*(\d+)', text)
+        zh_matches = re.findall(r'###\s*第\s*(\d+)\s*章', text)
+        all_matches = en_matches + zh_matches
+        if all_matches:
+            return max(int(m) for m in all_matches)
     return 24  # sensible default
 
 
@@ -272,19 +280,17 @@ def run_foundation(state: dict) -> dict:
         step("Evaluating foundation...")
         eval_result = uv_run("evaluate.py --phase=foundation")
         score = parse_score(eval_result.stdout, "overall_score")
-        lore = parse_lore_score(eval_result.stdout)
 
-        step(f"Foundation score: {score}  (lore: {lore}, prev best: {best_score})")
+        step(f"Foundation score: {score}  (prev best: {best_score})")
 
         # 3. Keep or discard
         if score > best_score:
             commit_hash = git_add_commit(
-                f"foundation iter {i}: score {score} (lore {lore})")
+                f"foundation iter {i}: score {score}")
             log_result(commit_hash, "foundation", score, 0, "keep",
                        f"Iteration {i}: score improved {best_score} -> {score}")
             best_score = score
             state["foundation_score"] = score
-            state["lore_score"] = lore
             save_state(state)
         else:
             step(f"Score did not improve ({score} <= {best_score}), discarding")
@@ -345,7 +351,7 @@ def run_drafting(state: dict) -> dict:
                 step("Chapter file missing or too short, retrying...")
                 continue
 
-            word_count = len(ch_file.read_text().split())
+            word_count = _word_or_char_count(ch_file.read_text())
             step(f"Drafted {word_count} words")
 
             # Evaluate
@@ -376,7 +382,7 @@ def run_drafting(state: dict) -> dict:
             # Keep whatever we have and commit it
             ch_file = CHAPTERS_DIR / f"ch_{ch:02d}.md"
             if ch_file.exists():
-                word_count = len(ch_file.read_text().split())
+                word_count = _word_or_char_count(ch_file.read_text())
                 commit_hash = git_add_commit(
                     f"ch{ch:02d}: best-effort after {MAX_CHAPTER_ATTEMPTS} attempts")
                 log_result(commit_hash, f"ch{ch:02d}", "?", word_count,
@@ -432,8 +438,14 @@ def parse_panel_consensus(panel_path: Path) -> list[dict]:
             answer = answers.get(question, "")
             if not isinstance(answer, str):
                 continue
-            chs = re.findall(r'Ch(?:apter)?\s*(\d+)', answer, re.IGNORECASE)
-            for ch_str in chs:
+            chs = re.findall(
+                r'Ch(?:apter)?\s*(\d+)|第\s*(\d+)\s*章',
+                answer, re.IGNORECASE,
+            )
+            for en_ch, zh_ch in chs:
+                ch_str = en_ch or zh_ch
+                if not ch_str:
+                    continue
                 ch_num = int(ch_str)
                 key = (ch_num, question)
                 if key not in chapter_mentions:
@@ -556,7 +568,7 @@ def run_revision(state: dict, max_cycles: int = MAX_REVISION_CYCLES) -> dict:
             post_score = parse_score(post_eval.stdout, "overall_score")
 
             ch_file = CHAPTERS_DIR / f"ch_{ch_num:02d}.md"
-            word_count = len(ch_file.read_text().split()) if ch_file.exists() else 0
+            word_count = _word_or_char_count(ch_file.read_text()) if ch_file.exists() else 0
 
             step(f"Ch {ch_num}: {pre_score} -> {post_score}")
 
@@ -728,7 +740,7 @@ def run_export(state: dict) -> dict:
 
     if parts:
         manuscript.write_text("\n\n---\n\n".join(parts) + "\n")
-        word_count = sum(len(p.split()) for p in parts)
+        word_count = sum(_word_or_char_count(p) for p in parts)
         step(f"Manuscript: {len(parts)} chapters, {word_count} words")
     else:
         step("WARNING: no chapter files found for manuscript")

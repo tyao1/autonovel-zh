@@ -47,17 +47,26 @@ def chapter_title(text: str) -> str:
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("#"):
-            # strip leading hashes and any "Chapter N/One/Two/..." prefix
+            # strip leading hashes and any chapter prefix (English or Chinese)
             title = re.sub(r"^#+\s*", "", line)
             title = re.sub(
                 r"^Chapter\s+(?:\d+|[A-Z][a-z]+(?:-[A-Z][a-z]+)*)\s*[:—–-]*\s*",
                 "", title, flags=re.I
+            )
+            title = re.sub(
+                r"^第\s*[\d一二三四五六七八九十百千零〇两]+\s*章\s*[:：—–-]*\s*",
+                "", title
             )
             return title.strip() if title.strip() else "Untitled"
     return "Untitled"
 
 
 def word_count(text: str) -> int:
+    """Count words for English; for CJK-dominant text, count CJK chars + non-CJK words."""
+    cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+    if cjk > len(text) / 4:
+        # CJK-dominant — char count is the meaningful unit
+        return cjk + len(re.findall(r'[A-Za-z]+', text))
     return len(text.split())
 
 
@@ -65,22 +74,22 @@ def extract_voice_rules() -> list[str]:
     """Pull the key guardrail / voice rules from voice.md Part 1 + Part 2."""
     if not VOICE_PATH.exists():
         return ["(voice.md not found)"]
-    voice = VOICE_PATH.read_text(encoding="utf-8")
+    voice = VOICE_PATH.read_text(encoding="utf-8")  # noqa: F841
 
     rules: list[str] = []
 
-    # Part 2 identity rules we always want
-    rules.append("Body-first emotion (jaw, ribs, tongue before naming the feeling)")
-    rules.append("No telling after showing")
-    rules.append("No triadic sensory lists")
-    rules.append("70%+ in-scene (dialogue and action, not summary)")
-    rules.append("Dialogue: clipped, subtext-heavy, 'said' default, no adverb tags")
-    rules.append("Sentence rhythm: mixed meter, fragments for pain, long for perception")
-    rules.append("Vocabulary from craft/trade/body wells — no generic fantasy diction")
+    # Part 2 身份层规则（恒常）
+    rules.append("身体先于情绪（颌、肋、舌、喉头先动，再点出感受）")
+    rules.append("呈现之后不再告知")
+    rules.append("不用三件套感官罗列")
+    rules.append("70%+ 在场（对白和动作，不是概述）")
+    rules.append("对白：克制、潜台词、默认『说』、不用副词标签")
+    rules.append("句式节奏：长短交替，痛处用短句残句，知觉用长句")
+    rules.append("词汇井：来自具体的工艺/行业/身体——不要通用文学腔")
 
-    # Part 1 structural slop
-    rules.append("No paragraph-template-machine (vary structure)")
-    rules.append("Max 1-2 em dashes per page")
+    # Part 1 结构性套路防线
+    rules.append("不做段落模板机（段落结构要变化）")
+    rules.append("破折号每页不超过 1-2 个")
 
     return rules
 
@@ -138,9 +147,9 @@ def panel_mentions_for_chapter(panel: dict, ch: int) -> dict:
         "earned_ending": [],
     }
 
-    # Use word-boundary regex so "Chapter 2" doesn't match "Chapter 21"
+    # 同时匹配英文 "Chapter N/Ch N" 与中文 "第 N 章"
     ch_re = re.compile(
-        rf"\b(?:Chapter|Ch\.?)\s*{ch}\b", re.I
+        rf"\b(?:Chapter|Ch\.?)\s*{ch}\b|第\s*{ch}\s*章", re.I
     )
 
     for reader_name, reader_data in readers.items():
@@ -262,9 +271,9 @@ def build_panel_brief(ch: int) -> str:
 
     # From worst_scene
     for m in mentions["worst_scene"]:
-        # Try to extract the fix suggestion — look for "Fix:" or "The fix is"
+        # Try to extract the fix suggestion — look for "Fix:" / "改：" / "改写：" markers
         fix_match = re.search(
-            r"(?:The fix(?:\s+is\s*\w*)?|Fix)\s*[:—]\s*(.+)",
+            r"(?:The fix(?:\s+is\s*\w*)?|Fix|改|改写|建议)\s*[:：—]\s*(.+)",
             m, re.I | re.DOTALL
         )
         if fix_match:
@@ -376,7 +385,7 @@ def build_eval_brief(ch: int) -> str:
         dim_keys = [
             "voice_adherence", "beat_coverage", "character_voice",
             "plants_seeded", "prose_quality", "continuity",
-            "canon_compliance", "lore_integration", "engagement",
+            "canon_compliance", "world_integration", "engagement",
         ]
         for dk in dim_keys:
             dim = ch_eval.get(dk)
@@ -441,7 +450,7 @@ def build_eval_brief(ch: int) -> str:
         # Pacing curve note if it mentions this chapter
         pacing = full_eval.get("pacing_curve", {})
         pacing_note = pacing.get("note", "")
-        ch_re = re.compile(rf"\b(?:Chapter|Ch\.?)\s*{ch}\b", re.I)
+        ch_re = re.compile(rf"\b(?:Chapter|Ch\.?)\s*{ch}\b|第\s*{ch}\s*章", re.I)
         if ch_re.search(pacing_note):
             problem_parts.append(f"**Pacing note (full eval):** {pacing_note}")
 
@@ -645,7 +654,7 @@ def build_auto_brief() -> tuple[int, str]:
         "foreshadowing_resolution", "world_consistency", "voice_consistency",
         "overall_engagement",
     ]
-    ch_re = re.compile(rf"\b(?:Chapters?|Ch\.?)\s*{ch}\b", re.I)
+    ch_re = re.compile(rf"\b(?:Chapters?|Ch\.?)\s*{ch}\b|第\s*{ch}\s*章", re.I)
     for dk in dim_keys:
         dim = full_eval.get(dk, {})
         note = dim.get("note", "")
