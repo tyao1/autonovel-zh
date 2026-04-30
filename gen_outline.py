@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate outline.md from seed + world + characters + mystery + craft."""
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +27,8 @@ seed = (BASE_DIR / "seed.txt").read_text()
 world = (BASE_DIR / "world.md").read_text()
 characters = (BASE_DIR / "characters.md").read_text()
 mystery = (BASE_DIR / "MYSTERY.md").read_text()
+# Strip HTML scaffolding comments — they're docs for the human, not story content.
+mystery = re.sub(r"<!--.*?-->", "", mystery, flags=re.DOTALL).strip()
 craft = (BASE_DIR / "CRAFT.md").read_text()
 
 # Voice Part 2 only

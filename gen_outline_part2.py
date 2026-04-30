@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate remaining chapters + foreshadowing ledger."""
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ def call_writer(prompt, max_tokens=16000):
 
 part1 = (BASE_DIR / "outline.md").read_text()
 mystery = (BASE_DIR / "MYSTERY.md").read_text()
+mystery = re.sub(r"<!--.*?-->", "", mystery, flags=re.DOTALL).strip()
 
 prompt = f"""下面是这部中文长篇小说提纲的已完成部分（提纲被中途截断）。
 请从被截断的章节继续，补完该章，然后写完后续章节直到结尾，
