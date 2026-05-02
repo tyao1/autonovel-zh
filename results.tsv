@@ -1,3 +1,4 @@
 timestamp	phase	score	words	keep_discard	description
 discarded	foundation	-1.0	0	discard	Iteration 1: no improvement (-1.0 <= 0.0)
 discarded	foundation	4.6	0	discard	Iteration 3: no improvement (4.6 <= 6.8)
+discarded	foundation	-1.0	0	discard	Iteration 5: no improvement (-1.0 <= 6.9)
